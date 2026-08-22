@@ -9,4 +9,6 @@ export const env = {
   dbName: process.env.DB_NAME || 'dayflow',
   dbUser: process.env.DB_USER || '',
   dbPassword: process.env.DB_PASSWORD || '',
+  jwtSecret: process.env.JWT_SECRET,
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
 }
