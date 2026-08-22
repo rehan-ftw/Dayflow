@@ -14,7 +14,19 @@ export function authMiddleware(request, response, next) {
   }
 
   try {
-    request.user = verifyToken(token)
+    const payload = verifyToken(token)
+
+    if (payload.purpose !== 'authentication') {
+      return response.status(401).json({ message: 'Invalid or expired token' })
+    }
+
+    request.user = {
+      userId: payload.userId,
+      employeeId: payload.employeeId,
+      email: payload.email,
+      role: payload.role,
+    }
+
     return next()
   } catch (_error) {
     return response.status(401).json({ message: 'Invalid or expired token' })
