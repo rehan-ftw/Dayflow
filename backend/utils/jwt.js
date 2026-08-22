@@ -15,6 +15,7 @@ export function createToken(user) {
     employeeId: user.employee_id,
     email: user.email,
     role: user.role,
+    purpose: 'authentication',
   }
 
   return jwt.sign(payload, getJwtSecret(), {
@@ -24,4 +25,15 @@ export function createToken(user) {
 
 export function verifyToken(token) {
   return jwt.verify(token, getJwtSecret())
+}
+
+export function createEmailVerificationToken(userId) {
+  return jwt.sign(
+    {
+      userId,
+      purpose: 'email_verification',
+    },
+    getJwtSecret(),
+    { expiresIn: '30m' },
+  )
 }
