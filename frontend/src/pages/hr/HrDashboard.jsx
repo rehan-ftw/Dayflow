@@ -1,24 +1,8 @@
+import { useEffect, useState } from 'react'
 import { ArrowUpRight, Check, Clock3, FileText, UserPlus, UsersRound } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { StatusPill } from '../../components/ui/StatusPill.jsx'
-
-const attendance = [
-  { name: 'Aarav Sharma', team: 'Engineering', status: 'Present', time: '09:04 AM', tone: 'success' },
-  { name: 'Neha Kapoor', team: 'Design', status: 'Present', time: '09:18 AM', tone: 'success' },
-  { name: 'Rohan Mehta', team: 'Product', status: 'On leave', time: '—', tone: 'amber' },
-  { name: 'Ishita Rao', team: 'Finance', status: 'Absent', time: '—', tone: 'neutral' },
-]
-
-const pendingActions = [
-  { label: 'Leave requests', detail: '3 requests require review', icon: FileText },
-  { label: 'Payroll items', detail: '2 records need attention', icon: Clock3 },
-  { label: 'Employee updates', detail: '4 profiles are incomplete', icon: UsersRound },
-]
-
-const recentActivity = [
-  { label: 'Aarav joined the team', detail: 'Today · Engineering' },
-  { label: 'Leave approved for Rohan Mehta', detail: 'Yesterday · 1 day' },
-  { label: 'Attendance corrected for Neha Kapoor', detail: 'Yesterday · 06:35 PM' },
-]
+import api from '../../services/api.js'
 
 function DataPoint({ label, value, detail }) {
   return (
@@ -30,8 +14,36 @@ function DataPoint({ label, value, detail }) {
   )
 }
 
+function statusTone(status) {
+  if (status === 'Present') return 'success'
+  if (status === 'On leave') return 'amber'
+  return 'neutral'
+}
+
 export default function HrDashboard() {
+  const [attendance, setAttendance] = useState({ summary: { present: 0, absent: 0, onLeave: 0 }, records: [] })
+  const [leaveRequests, setLeaveRequests] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
   const date = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date())
+
+  useEffect(() => {
+    Promise.all([
+      api.get('/api/attendance/today'),
+      api.get('/api/leave/requests'),
+    ])
+      .then(([attendanceResponse, leaveResponse]) => {
+        setAttendance(attendanceResponse.data)
+        setLeaveRequests(leaveResponse.data.requests || [])
+      })
+      .catch((requestError) => {
+        setError(requestError.response?.data?.message || 'Some workforce data could not be loaded.')
+      })
+      .finally(() => setLoading(false))
+  }, [])
+
+  const pendingRequests = leaveRequests.filter((request) => request.status === 'Pending')
+  const records = attendance.records || []
 
   return (
     <div className="dashboard-page">
@@ -41,8 +53,9 @@ export default function HrDashboard() {
           <h1>Good morning, <span>HR team</span></h1>
           <p className="dashboard-lede">A clear view of what’s moving across your people today.</p>
         </div>
-        <span className="preview-badge"><span /> Preview data</span>
       </header>
+
+      {error && <div className="form-alert" role="alert">{error}</div>}
 
       <section className="dashboard-section dashboard-section--first" aria-labelledby="workforce-heading">
         <div className="section-heading">
@@ -50,13 +63,13 @@ export default function HrDashboard() {
             <span className="eyebrow">Workforce</span>
             <h2 id="workforce-heading">Today at a glance</h2>
           </div>
-          <span className="section-meta">Updated 09:30 AM</span>
+          <span className="section-meta">{loading ? 'Loading' : 'Live data'}</span>
         </div>
         <div className="data-strip data-strip--four">
-          <DataPoint label="Employees" value="128" detail="Across 6 departments" />
-          <DataPoint label="Present" value="112" detail="87.5% of workforce" />
-          <DataPoint label="On leave" value="09" detail="Across 4 departments" />
-          <DataPoint label="Absent" value="07" detail="Needs follow-up" />
+          <DataPoint label="Employees" value={records.length} detail="Employee records" />
+          <DataPoint label="Present" value={attendance.summary.present} detail="Checked in" />
+          <DataPoint label="On leave" value={attendance.summary.onLeave} detail="Approved leave" />
+          <DataPoint label="Absent" value={attendance.summary.absent} detail="No record today" />
         </div>
       </section>
 
@@ -66,18 +79,22 @@ export default function HrDashboard() {
             <span className="eyebrow">Today’s attendance</span>
             <h2 id="attendance-heading">Team check-in</h2>
           </div>
-          <button className="text-button" type="button">View attendance <ArrowUpRight size={15} /></button>
+          <Link className="text-button" to="/hr/attendance">View attendance <ArrowUpRight size={15} /></Link>
         </div>
-        <div className="table-shell">
-          <div className="table-row table-row--head"><span>Employee</span><span>Status</span><span>Check in</span></div>
-          {attendance.map((person) => (
-            <div className="table-row" key={person.name}>
-              <span className="employee-cell"><span className="employee-initial">{person.name.slice(0, 1)}</span><span><strong>{person.name}</strong><small>{person.team}</small></span></span>
-              <StatusPill tone={person.tone}>{person.status}</StatusPill>
-              <span className="table-value">{person.time}</span>
-            </div>
-          ))}
-        </div>
+        {records.length === 0 ? (
+          <div className="empty-state">No employee attendance records yet.</div>
+        ) : (
+          <div className="table-shell">
+            <div className="table-row table-row--head"><span>Employee</span><span>Status</span><span>Check in</span></div>
+            {records.slice(0, 6).map((person) => (
+              <div className="table-row" key={person.employeeCode}>
+                <span className="employee-cell"><span className="employee-initial">{person.employeeName.slice(0, 1)}</span><span><strong>{person.employeeName}</strong><small>{person.department}</small></span></span>
+                <StatusPill tone={statusTone(person.status)}>{person.status}</StatusPill>
+                <span className="table-value">{person.checkIn || '—'}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       <div className="dashboard-columns dashboard-columns--hr">
@@ -89,13 +106,9 @@ export default function HrDashboard() {
             </div>
           </div>
           <div className="action-list">
-            {pendingActions.map(({ label, detail, icon: Icon }) => (
-              <button type="button" key={label}>
-                <span className="action-icon"><Icon size={16} /></span>
-                <span><strong>{label}</strong><small>{detail}</small></span>
-                <ArrowUpRight size={15} />
-              </button>
-            ))}
+            <Link className="action-list-link" to="/hr/leave"><span className="action-icon"><FileText size={16} /></span><span><strong>Leave requests</strong><small>{pendingRequests.length} request{pendingRequests.length === 1 ? '' : 's'} require review</small></span><ArrowUpRight size={15} /></Link>
+            <Link className="action-list-link" to="/hr/attendance"><span className="action-icon"><Clock3 size={16} /></span><span><strong>Check attendance</strong><small>Review today’s team records</small></span><ArrowUpRight size={15} /></Link>
+            <Link className="action-list-link" to="/hr/employees"><span className="action-icon"><UsersRound size={16} /></span><span><strong>Review employees</strong><small>Open the people directory</small></span><ArrowUpRight size={15} /></Link>
           </div>
         </section>
 
@@ -103,21 +116,25 @@ export default function HrDashboard() {
           <div className="section-heading">
             <div>
               <span className="eyebrow">Recent activity</span>
-              <h2 id="recent-heading">What changed</h2>
+              <h2 id="recent-heading">Leave requests</h2>
             </div>
           </div>
-          <div className="recent-activity">
-            {recentActivity.map((item, index) => (
-              <div className="recent-activity-row" key={item.label}>
-                <span className={`activity-marker ${index === 0 ? 'activity-marker--active' : ''}`}>{index === 0 ? <UserPlus size={14} /> : <Check size={14} />}</span>
-                <span><strong>{item.label}</strong><small>{item.detail}</small></span>
-              </div>
-            ))}
-          </div>
+          {leaveRequests.length === 0 ? (
+            <div className="empty-state">No leave activity yet.</div>
+          ) : (
+            <div className="recent-activity">
+              {leaveRequests.slice(0, 3).map((request, index) => (
+                <div className="recent-activity-row" key={request.id}>
+                  <span className={`activity-marker ${index === 0 ? 'activity-marker--active' : ''}`}>{index === 0 ? <UserPlus size={14} /> : <Check size={14} />}</span>
+                  <span><strong>{request.employeeName} · {request.leaveType}</strong><small>{request.startDate} – {request.endDate} · {request.status}</small></span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
 
-      <p className="data-note"><span>i</span> Overview values are preview data, ready to be replaced by live HR records.</p>
+      <p className="data-note"><span>i</span> Attendance and leave values are loaded from your Dayflow workspace.</p>
     </div>
   )
 }
